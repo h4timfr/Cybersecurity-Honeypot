@@ -73,8 +73,8 @@ class Honeypot:
         """Start a listener on specified port"""
         try:
             #Creates a new TCP socket (IPv4).
-            #AF_INET â†’ IPv4
-            #SOCK_STREAM â†’ TCP
+            #AF_INET -> IPv4
+            #SOCK_STREAM -> TCP
             server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             server.bind((self.bind_ip, port))
             server.listen(5)
@@ -84,8 +84,8 @@ class Honeypot:
             while True:
                 
                 client, addr = server.accept()
-                #client â†’ a new socket object representing the connection with that remote host
-                #addr â†’ a tuple (IP, port) of the remote host
+                #client -> a new socket object representing the connection with that remote host
+                #addr -> a tuple (IP, port) of the remote host
                 print(f"[*] Accepted connection from {addr[0]}:{addr[1]}")
 
                 # Handle connection in separate thread
