@@ -1,3 +1,5 @@
+import argparse
+import os
 import socket
 import sys
 import datetime
@@ -7,15 +9,18 @@ import threading
 from pathlib import Path
 
 # Configure logging directory
-LOG_DIR = Path("honeypot_logs")
+LOG_DIR = Path(os.environ.get("HONEYPOT_LOG_DIR", Path(__file__).resolve().parent / "honeypot_logs"))
 LOG_DIR.mkdir(exist_ok=True)
 
 class Honeypot:
-    def __init__(self, bind_ip="0.0.0.0", ports=None):
+    def __init__(self, bind_ip="127.0.0.1", ports=None, log_dir=None):
         self.bind_ip = bind_ip
         self.ports = ports or [2121, 2222, 8080, 8443]  # Default ports to monitor
         self.active_connections = {}
-        self.log_file = LOG_DIR / f"honeypot_{datetime.datetime.now().strftime('%Y%m%d')}.json"
+        self._log_lock = threading.Lock()
+        directory = Path(log_dir) if log_dir is not None else LOG_DIR
+        directory.mkdir(parents=True, exist_ok=True)
+        self.log_file = directory / f"honeypot_{datetime.datetime.now().strftime('%Y%m%d')}.json"
 
     def log_activity(self, port, remote_ip, data):
         """Log suspicious activity as a proper JSON array with commas"""
@@ -26,29 +31,21 @@ class Honeypot:
             "data": data.decode('utf-8', errors='ignore')
         }
 
-        # If file doesn't exist or is empty, start a JSON array
-        if not self.log_file.exists() or self.log_file.stat().st_size == 0:
-            with open(self.log_file, 'w') as f:
-                json.dump([activity], f, indent=4)
-        else:
-            # Read existing JSON array, append new activity, rewrite file
-            with open(self.log_file, 'r+') as f:
-                try:
-                    logs = json.load(f)
-                except json.JSONDecodeError:
-                    logs = []
-                logs.append(activity)
-                f.seek(0)
-                json.dump(logs, f, indent=4)
-                f.truncate()
+        # Serialize updates and atomically replace the array for dashboard readers.
+        with self._log_lock:
+            logs = json.loads(self.log_file.read_text(encoding="utf-8")) if self.log_file.exists() else []
+            logs.append(activity)
+            temporary = self.log_file.with_suffix(".json.tmp")
+            temporary.write_text(json.dumps(logs, indent=4), encoding="utf-8")
+            temporary.replace(self.log_file)
 
     def handle_connection(self, client_socket, remote_ip, port):
         """Handle individual connections and emulate services"""
         service_banners = {
-            21: "220 FTP server ready\r\n",
-            22: "SSH-2.0-OpenSSH_8.2p1 Ubuntu-4ubuntu0.1\r\n",
-            80: "HTTP/1.1 200 OK\r\nServer: Apache/2.4.41 (Ubuntu)\r\n\r\n",
-            443: "HTTP/1.1 200 OK\r\nServer: Apache/2.4.41 (Ubuntu)\r\n\r\n"
+            2121: "220 FTP server ready\r\n",
+            2222: "SSH-2.0-OpenSSH_8.2p1 Ubuntu-4ubuntu0.1\r\n",
+            8080: "HTTP/1.1 200 OK\r\nServer: Apache/2.4.41 (Ubuntu)\r\n\r\n",
+            8443: "HTTP/1.1 200 OK\r\nServer: Apache/2.4.41 (Ubuntu)\r\n\r\n"
         }
 
         try:
@@ -76,8 +73,8 @@ class Honeypot:
         """Start a listener on specified port"""
         try:
             #Creates a new TCP socket (IPv4).
-            #AF_INET → IPv4
-            #SOCK_STREAM → TCP
+            #AF_INET â†’ IPv4
+            #SOCK_STREAM â†’ TCP
             server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             server.bind((self.bind_ip, port))
             server.listen(5)
@@ -87,8 +84,8 @@ class Honeypot:
             while True:
                 
                 client, addr = server.accept()
-                #client → a new socket object representing the connection with that remote host
-                #addr → a tuple (IP, port) of the remote host
+                #client â†’ a new socket object representing the connection with that remote host
+                #addr â†’ a tuple (IP, port) of the remote host
                 print(f"[*] Accepted connection from {addr[0]}:{addr[1]}")
 
                 # Handle connection in separate thread
@@ -104,7 +101,10 @@ class Honeypot:
 
 
 def main():
-    honeypot = Honeypot()
+    parser = argparse.ArgumentParser(description="Local defensive TCP honeypot lab")
+    parser.add_argument("--bind", default="127.0.0.1", help="Interface to bind; loopback by default")
+    args = parser.parse_args()
+    honeypot = Honeypot(bind_ip=args.bind)
 
     # Start listeners for each port in separate threads
     for port in honeypot.ports:

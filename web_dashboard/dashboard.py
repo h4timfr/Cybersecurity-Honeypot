@@ -1,11 +1,12 @@
 from flask import Flask, render_template, jsonify
 import json, os
+from pathlib import Path
 from datetime import datetime
 from collections import Counter
 
 app = Flask(__name__)
 
-LOG_FOLDER = "../honeypot_logs"
+LOG_FOLDER = str(Path(os.environ.get("HONEYPOT_LOG_DIR", Path(__file__).resolve().parents[1] / "honeypot_logs")))
 
 
 def load_latest_log():
@@ -59,7 +60,7 @@ def compute_ip_details(ip, logs):
         return {}
 
     timestamps = [
-        datetime.strptime(l["timestamp"], "%Y-%m-%d %H:%M:%S")
+        datetime.fromisoformat(l["timestamp"])
         for l in ip_logs
     ]
 
@@ -136,4 +137,4 @@ def ipinfo(ip):
 
 
 if __name__ == "__main__":
-    app.run(debug=True, port=5000)
+    app.run(host="127.0.0.1", debug=False, port=5000)

@@ -13,9 +13,14 @@ def analyze_logs(log_file):
     attack_timeline = []
 
     with open(log_file, 'r') as f:
-        for line in f:
+        content = f.read()
+        try:
+            activities = json.loads(content)
+        except json.JSONDecodeError:
+            # Accept older newline-delimited logs as well as listener JSON arrays.
+            activities = [json.loads(line) for line in content.splitlines() if line.strip()]
+        for activity in activities:
             try:
-                activity = json.loads(line)
                 timestamp = datetime.datetime.fromisoformat(activity['timestamp'])
                 ip = activity['remote_ip']
                 port = activity['port']
