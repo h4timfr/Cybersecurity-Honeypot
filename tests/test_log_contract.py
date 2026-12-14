@@ -36,7 +36,12 @@ class LogContractTests(unittest.TestCase):
         row = dict(remote_ip='192.0.2.1', timestamp='2025-01-01 12:00:00', port=8080, data='GET /')
         self.assertEqual(dashboard.compute_ip_details('192.0.2.1', [row])['first_seen'], row['timestamp'])
         with tempfile.TemporaryDirectory() as folder, patch.object(dashboard, 'LOG_FOLDER', folder):
-            self.assertEqual(dashboard.app.test_client().get('/data').json['summary']['total'], 0)
+            client = dashboard.app.test_client()
+            self.assertEqual(client.get('/data').json['summary']['total'], 0)
+            self.assertIn('/static/dashboard.js', client.get('/').get_data(as_text=True))
+            script = client.get('/static/dashboard.js')
+            self.assertEqual(script.status_code, 200)
+            self.assertIn('cell.textContent', script.get_data(as_text=True))
 
     def test_default_banner_matches_listener_port(self):
         from unittest.mock import Mock
