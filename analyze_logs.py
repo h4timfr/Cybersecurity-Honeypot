@@ -19,6 +19,8 @@ def analyze_logs(log_file):
         except json.JSONDecodeError:
             # Accept older newline-delimited logs as well as listener JSON arrays.
             activities = [json.loads(line) for line in content.splitlines() if line.strip()]
+        if isinstance(activities, dict):
+            activities = [activities]
         for activity in activities:
             try:
                 timestamp = datetime.datetime.fromisoformat(activity['timestamp'])

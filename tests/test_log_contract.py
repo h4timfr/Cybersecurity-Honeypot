@@ -48,3 +48,12 @@ class LogContractTests(unittest.TestCase):
             listener.handle_connection(connection, '192.0.2.1', 2121)
             self.assertTrue(connection.send.call_args.args[0].startswith(b'220'))
             connection.close.assert_called_once()
+
+    def test_offline_analysis_accepts_one_legacy_record(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'legacy.json'
+            path.write_text(json.dumps(dict(remote_ip='192.0.2.1', timestamp='2025-01-01T12:00:00', port=2121, data='USER demo')))
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                analyze_logs(path)
+            self.assertIn('Total Attempts: 1', output.getvalue())
